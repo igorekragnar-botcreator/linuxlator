@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Linuxlator</string>
+    <string name="notification_channel_download">Загрузка образов</string>
+    <string name="notification_channel_session">Linux-сессия</string>
+</resources>

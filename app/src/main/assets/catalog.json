@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "updated_at": "2026-12-08",
+  "images": [
+    {
+      "id": "debian-13",
+      "name": "Debian",
+      "version": "13 (trixie)",
+      "arch": "arm64",
+      "url": "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-genericcloud-arm64-20261130-2678.tar.xz",
+      "sha256": "456dce80d4fa7e45479f5a5ea6a9abeeded45bdfb12fefdeb1bc1aa8c9b76926",
+      "size": 219750512,
+      "desktop": "XFCE",
+      "min_ram": 2048,
+      "format": "tar.xz",
+      "install_profile": "debian",
+      "installed_size": 4200000000,
+      "notes": "Базовый genericcloud rootfs. XFCE и браузер ставятся при первом запуске."
+    },
+    {
+      "id": "ubuntu-24.04",
+      "name": "Ubuntu",
+      "version": "24.04.5 LTS (noble)",
+      "arch": "arm64",
+      "url": "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz",
+      "sha256": "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2",
+      "size": 29865086,
+      "desktop": "XFCE",
+      "min_ram": 2048,
+      "format": "tar.gz",
+      "install_profile": "ubuntu",
+      "installed_size": 4500000000,
+      "notes": "Ubuntu base. В качестве браузера ставится Epiphany (firefox в Ubuntu 24.04 — snap)."
+    },
+    {
+      "id": "archlinux-arm",
+      "name": "Arch Linux ARM",
+      "version": "rolling",
+      "arch": "arm64",
+      "url": "https://github.com/termux/proot-distro/releases/download/v4.6.0/archlinux-aarch64-pd-v4.6.0.tar.xz",
+      "sha256": "7e87d551845aedae5a111d1fdcc2f5a69b0805f365244f3fab3fe67cd4114f00",
+      "size": 130712364,
+      "desktop": "XFCE",
+      "min_ram": 1536,
+      "format": "tar.xz",
+      "install_profile": "arch",
+      "installed_size": 3800000000,
+      "notes": "Arch Linux ARM rolling. При первом запуске инициализируется keyring."
+    },
+    {
+      "id": "alpine-3.20",
+      "name": "Alpine Linux",
+      "version": "3.20.3",
+      "arch": "arm64",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-minirootfs-3.20.3-aarch64.tar.gz",
+      "sha256": "041fa34a81788242df9e78fa69b97ab45b8ec47ddbf88864755610414a7bf3de",
+      "size": 3947906,
+      "desktop": "XFCE",
+      "min_ram": 512,
+      "format": "tar.gz",
+      "install_profile": "alpine",
+      "installed_size": 900000000,
+      "notes": "Лёгкий режим. Минимальный rootfs, desktop ставится при первом запуске."
+    }
+  ]
+}

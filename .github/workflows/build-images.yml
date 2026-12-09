@@ -1,0 +1,165 @@
+name: Build full XFCE images
+
+# Manual workflow. Builds 300-800 MB rootfs images with XFCE, x11vnc and
+# PulseAudio already installed, then attaches them to a GitHub Release.
+#
+# The app can use them through a remote catalog: point Settings -> "Каталог
+# образов" to a JSON that references the release asset URL and its SHA-256.
+# These images contain /etc/linuxlator/provisioned, so first start skips apt.
+#
+# This workflow has NOT been run on a real GitHub runner yet. Treat the first
+# run as a validation build.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: debian-13-xfce-arm64
+            suite: trixie
+            mirror: https://deb.debian.org/debian
+            components: main
+            browser: firefox-esr
+          - id: ubuntu-24.04-xfce-arm64
+            suite: noble
+            mirror: http://ports.ubuntu.com/ubuntu-ports
+            components: main,universe
+            browser: epiphany-browser
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Host tools
+        run: |
+          set -eux
+          sudo apt-get update
+          sudo apt-get install -y debootstrap qemu-user-static binfmt-support xz-utils zstd wget
+          sudo update-binfmts --enable qemu-aarch64 || true
+          # Ubuntu's debootstrap may predate trixie. Debian's newer package only
+          # needs to replace it in the Debian job, not in the Ubuntu one.
+          if [ "${{ matrix.suite }}" = "trixie" ] && [ ! -e /usr/share/debootstrap/scripts/trixie ]; then
+            wget -q https://deb.debian.org/debian/pool/main/d/debootstrap/debootstrap_1.0.145_all.deb
+            sudo dpkg -i debootstrap_1.0.145_all.deb
+          fi
+
+      - name: Bootstrap arm64 rootfs
+        run: |
+          set -eux
+          export DEBIAN_FRONTEND=noninteractive
+          sudo --preserve-env=DEBIAN_FRONTEND debootstrap --arch=arm64 --foreign \
+            --variant=minbase --components="${{ matrix.components }}" \
+            "${{ matrix.suite }}" rootfs "${{ matrix.mirror }}"
+          sudo cp /usr/bin/qemu-aarch64-static rootfs/usr/bin/
+          sudo chroot rootfs /debootstrap/debootstrap --second-stage
+
+      - name: Install desktop
+        run: |
+          set -eux
+          sudo cp /etc/resolv.conf rootfs/etc/resolv.conf
+          sudo mkdir -p rootfs/usr/sbin
+          printf '#!/bin/sh\nexit 101\n' | sudo tee rootfs/usr/sbin/policy-rc.d
+          sudo chmod +x rootfs/usr/sbin/policy-rc.d
+
+          cat > provision.sh <<'SCRIPT'
+          #!/bin/bash
+          set -eux
+          export DEBIAN_FRONTEND=noninteractive
+          export LANG=C.UTF-8
+          BROWSER="$1"
+
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            xfce4 xfce4-terminal xfce4-goodies \
+            x11vnc xvfb dbus-x11 dbus \
+            pulseaudio pulseaudio-utils sudo passwd \
+            ca-certificates curl fonts-dejavu-core xdg-utils \
+            "$BROWSER"
+
+          if ! id linuxlator >/dev/null 2>&1; then
+            uid=1000
+            while id -u "$uid" >/dev/null 2>&1 && [ "$uid" -lt 1100 ]; do uid=$((uid + 1)); done
+            useradd -u "$uid" -U -m -s /bin/bash linuxlator
+          fi
+          mkdir -p /etc/linuxlator
+          printf "%s:%s\n" "$(id -u linuxlator)" "$(id -g linuxlator)" > /etc/linuxlator/uid
+          printf "linuxlator ALL=(ALL) NOPASSWD:ALL\n" > /etc/sudoers.d/linuxlator
+          chmod 0440 /etc/sudoers.d/linuxlator
+
+          mkdir -p /etc/pulse/default.pa.d
+          cat > /etc/pulse/default.pa.d/linuxlator.pa <<"PULSE"
+          load-module module-native-protocol-tcp auth-anonymous=1 listen=127.0.0.1 port=4713
+          load-module module-pipe-sink file=/tmp/pulse-sink.raw sink_name=android rate=44100 format=s16le channels=2
+          set-default-sink android
+          PULSE
+          if ! grep -q "default.pa.d" /etc/pulse/default.pa 2>/dev/null; then
+            printf "\n.include /etc/pulse/default.pa.d\n" >> /etc/pulse/default.pa
+          fi
+
+          mkdir -p /var/lib/dbus
+          [ -s /etc/machine-id ] || dbus-uuidgen > /etc/machine-id
+          ln -sf /etc/machine-id /var/lib/dbus/machine-id
+
+          apt-get clean
+          rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+          SCRIPT
+
+          sudo cp provision.sh rootfs/tmp/provision.sh
+          sudo chmod +x rootfs/tmp/provision.sh
+          sudo chroot rootfs /bin/bash /tmp/provision.sh "${{ matrix.browser }}"
+          sudo rm -f rootfs/tmp/provision.sh rootfs/usr/bin/qemu-aarch64-static rootfs/usr/sbin/policy-rc.d
+          sudo touch rootfs/etc/linuxlator/provisioned
+
+      - name: Pack image
+        run: |
+          set -eux
+          mkdir -p images
+          sudo tar -C rootfs --numeric-owner -cJf "images/${{ matrix.id }}.tar.xz" .
+          sudo chown "$(id -u):$(id -g)" "images/${{ matrix.id }}.tar.xz"
+          ( cd images && sha256sum "${{ matrix.id }}.tar.xz" > "${{ matrix.id }}.tar.xz.sha256" )
+          ls -lh images
+
+      - name: Upload image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.id }}
+          path: images/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download images
+        uses: actions/download-artifact@v4
+        with:
+          path: images
+          pattern: "*-xfce-arm64"
+          merge-multiple: true
+
+      - name: List
+        run: ls -lh images
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: images-${{ github.run_id }}
+          name: Linuxlator images run ${{ github.run_id }}
+          body: |
+            Полные ARM64 rootfs с XFCE, x11vnc и PulseAudio.
+            Добавьте URL и SHA-256 из .sha256-файлов в удалённый каталог приложения.
+            targetSdk 28, proot, без root.
+          files: images/*
+          generate_release_notes: true
