@@ -18,7 +18,7 @@ object RuntimeAssets {
     private const val ASSET_DIR = "runtime/$ABI"
 
     /** Bump when the binaries under assets/runtime change. */
-    private const val RUNTIME_VERSION = "2"
+    private const val RUNTIME_VERSION = "3"
 
     private val EXECUTABLES = listOf("proot", "loader", "loader32")
     private val LIBRARIES = listOf("libtalloc.so.2", "libandroid-shmem.so")

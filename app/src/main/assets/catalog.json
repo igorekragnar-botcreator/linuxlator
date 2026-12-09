@@ -1,21 +1,21 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-08",
+  "updated_at": "2026-12-09",
   "images": [
     {
       "id": "debian-13",
       "name": "Debian",
       "version": "13 (trixie)",
       "arch": "arm64",
-      "url": "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-genericcloud-arm64-20261130-2678.tar.xz",
-      "sha256": "456dce80d4fa7e45479f5a5ea6a9abeeded45bdfb12fefdeb1bc1aa8c9b76926",
-      "size": 219750512,
+      "url": "https://images.linuxcontainers.org/images/debian/trixie/arm64/default/20261209_05:24/rootfs.tar.xz",
+      "sha256": "d5226cb79316e6e724b37c9fc9fc2cb581eb65b2cda3879bcabcadbc50a45985",
+      "size": 90370168,
       "desktop": "XFCE",
       "min_ram": 2048,
       "format": "tar.xz",
       "install_profile": "debian",
       "installed_size": 4200000000,
-      "notes": "Базовый genericcloud rootfs. XFCE и браузер ставятся при первом запуске."
+      "notes": "Rootfs Debian trixie с Linux Containers. XFCE и браузер ставятся при первом запуске."
     },
     {
       "id": "ubuntu-24.04",

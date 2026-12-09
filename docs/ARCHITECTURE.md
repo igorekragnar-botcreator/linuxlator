@@ -128,6 +128,7 @@ URL — пытается скачать удалённый каталог (ETag/
 files/
 ├── runtime/arm64-v8a/        proot, loader, loader32,
 │                             libtalloc.so.2, libandroid-shmem.so
+│                             (RUNPATH пропатчен на $ORIGIN)
 ├── runtime/shm/              bind → /dev/shm
 ├── runtime/resolv.conf       DNS из ConnectivityManager
 ├── runtime/hosts
@@ -143,6 +144,14 @@ files/
 Имена файлов образов и путь `downloads/` задаются `DownloadManager`.
 Частично скачанный файл — `<image>.part`; после SHA-256 он переименовывается,
 при несовпадении удаляется.
+
+Termux-сборка proot и библиотек содержит `DT_RUNPATH` на
+`/data/data/com.termux/files/usr/lib`, которого в приложении нет. Android
+ненадёжно применяет `LD_LIBRARY_PATH` к app data, поэтому в `proot`,
+`libtalloc.so.2` и `libandroid-shmem.so` путь заменён на `$ORIGIN`
+(скрипт `scripts/patch-runtime-runpath.py`, README рядом с бинарниками).
+`RUNTIME_VERSION` в `RuntimeAssets` нужно поднимать при замене бинарников,
+чтобы старая распаковка не осталась на устройстве.
 
 ## 5. Загрузка и распаковка
 
@@ -165,6 +174,10 @@ files/
    Защита от path traversal: записи с `..` или абсолютным путём отклоняются.
 6. `SessionService.handleInstall` продолжает установку в том же foreground-
    сервисе: создаёт контейнер, распаковывает, запускает `Provisioner`.
+7. Перед загрузкой проверяется свободное место (`StatFs.availableBytes`):
+   нужно `installed_size` плюс размер архива, если он ещё не скачан. При
+   нехватке установка не начинается; `ENOSPC` во время распаковки также
+   превращается в понятное сообщение, а частичный контейнер удаляется.
 
 `DownloadService` и `SessionService` — разные сервисы, но оба foreground.
 Установка не стартует сессию автоматически: после `SetupStatus.done`

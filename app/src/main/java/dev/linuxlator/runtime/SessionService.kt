@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.StatFs
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dev.linuxlator.LinuxlatorApp
@@ -17,6 +18,7 @@ import dev.linuxlator.core.AppLog
 import dev.linuxlator.core.NotificationChannels
 import dev.linuxlator.data.Container
 import dev.linuxlator.data.CreateContainerRequest
+import dev.linuxlator.data.ImageSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,6 +28,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -115,8 +118,10 @@ class SessionService : Service() {
                 val image = graph.catalog.findOrLoad(imageId)
                     ?: error("Образ $imageId отсутствует в каталоге")
                 currentTitle = "Установка ${image.displayName}"
+                val archiveReady = graph.downloads.isReady(image)
+                ensureFreeSpace(image, archiveReady)
 
-                if (!graph.downloads.isReady(image)) {
+                if (!archiveReady) {
                     SetupStatus.update(
                         SetupStatus.Phase.DOWNLOADING,
                         "Загрузка ${image.displayName}",
@@ -176,10 +181,41 @@ class SessionService : Service() {
                 stopSelf()
             } catch (t: Throwable) {
                 AppLog.e("SessionService", "установка не удалась", t)
-                reportError(t.message ?: "Неизвестная ошибка установки")
+                reportError(humanInstallError(t))
             }
         }
     }
+
+    /**
+     * The archive stays in files/downloads, so the install needs room for both
+     * the archive and the unpacked desktop. Failing here is much friendlier
+     * than an ENOSPC in the middle of unpacking.
+     */
+    private fun ensureFreeSpace(image: ImageSpec, archiveReady: Boolean) {
+        val required = image.installedSize + if (archiveReady) 0 else image.size
+        val available = runCatching {
+            StatFs(filesDir.path).availableBytes
+        }.getOrNull() ?: return
+        if (available < required) {
+            throw IOException(
+                "Недостаточно места: нужно ${gb(required)}, свободно ${gb(available)}. " +
+                    "Освободите место и повторите установку."
+            )
+        }
+    }
+
+    private fun humanInstallError(t: Throwable): String {
+        val raw = t.message.orEmpty()
+        return when {
+            raw.contains("ENOSPC", ignoreCase = true) ->
+                "Недостаточно места на диске. Освободите место и повторите установку."
+            raw.isNotBlank() -> raw
+            else -> "Неизвестная ошибка установки"
+        }
+    }
+
+    private fun gb(bytes: Long): String =
+        "%.1f ГБ".format(bytes / (1024.0 * 1024.0 * 1024.0))
 
     private fun handleStart(containerId: String) {
         work = scope.launch {
