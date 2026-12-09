@@ -50,7 +50,7 @@ jobs:
           # needs to replace it in the Debian job, not in the Ubuntu one.
           if [ "${{ matrix.suite }}" = "trixie" ] && [ ! -e /usr/share/debootstrap/scripts/trixie ]; then
             wget -q https://deb.debian.org/debian/pool/main/d/debootstrap/debootstrap_1.0.145_all.deb
-            sudo dpkg -i debootstrap_1.0.145_all.deb
+            sudo apt-get install -y ./debootstrap_1.0.145_all.deb
           fi
 
       - name: Bootstrap arm64 rootfs
