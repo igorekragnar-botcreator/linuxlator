@@ -77,7 +77,7 @@ if __name__ == "__main__":
     src = Path(sys.argv[1])
     dst = Path(sys.argv[2])
     dst.mkdir(parents=True, exist_ok=True)
-    for name in ("proot", "loader", "libtalloc.so.2", "libandroid-shmem.so"):
+    for name in ("proot", "loader", "loader32", "libtalloc.so.2", "libandroid-shmem.so"):
         s = src / name
         if not s.exists():
             continue

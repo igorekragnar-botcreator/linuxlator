@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "updated_at": "2026-12-10",
+  "images": [
+    {
+      "id": "debian-13-x86_64",
+      "name": "Debian x86_64",
+      "version": "13 (trixie)",
+      "arch": "x86_64",
+      "url": "https://images.linuxcontainers.org/images/debian/trixie/amd64/default/20261209_05:24/rootfs.tar.xz",
+      "sha256": "3613f377803d99ab96d6b7db1d439b679d0ebf78d5ed5f5bc44bdc5eb23ac5fd",
+      "size": 93261844,
+      "desktop": "XFCE",
+      "min_ram": 2048,
+      "format": "tar.xz",
+      "install_profile": "debian",
+      "installed_size": 4200000000,
+      "notes": "Только debug: amd64-rootfs для проверки на x86_64-эмуляторе. На ARM64-устройствах не используется."
+    }
+  ]
+}

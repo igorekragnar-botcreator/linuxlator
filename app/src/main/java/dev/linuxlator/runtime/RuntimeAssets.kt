@@ -2,6 +2,7 @@ package dev.linuxlator.runtime
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.os.Build
 import dev.linuxlator.core.AppLog
 import java.io.File
 
@@ -14,16 +15,27 @@ import java.io.File
  * directory for LD_LIBRARY_PATH, PROOT_LOADER and PROOT_TMP_DIR.
  */
 object RuntimeAssets {
-    private const val ABI = "arm64-v8a"
-    private const val ASSET_DIR = "runtime/$ABI"
+    private const val ARM64_ABI = "arm64-v8a"
+    private const val X86_64_ABI = "x86_64"
+
+    /**
+     * x86_64 emulators advertise arm64-v8a through native translation, but
+     * proot relies on ptrace, which does not work across that translation.
+     * Running the native x86_64 proot keeps the emulator usable for desktop
+     * testing; real ARM64 devices still get the arm64-v8a runtime.
+     */
+    private fun abi(): String =
+        if (Build.SUPPORTED_ABIS.firstOrNull() == X86_64_ABI) X86_64_ABI else ARM64_ABI
+
+    private fun assetDir(): String = "runtime/${abi()}"
 
     /** Bump when the binaries under assets/runtime change. */
-    private const val RUNTIME_VERSION = "3"
+    private const val RUNTIME_VERSION = "4"
 
     private val EXECUTABLES = listOf("proot", "loader", "loader32")
     private val LIBRARIES = listOf("libtalloc.so.2", "libandroid-shmem.so")
 
-    fun runtimeDir(context: Context): File = File(context.filesDir, "runtime/$ABI")
+    fun runtimeDir(context: Context): File = File(context.filesDir, "runtime/${abi()}")
 
     fun ensureExtracted(context: Context): File {
         val dir = runtimeDir(context)
@@ -38,10 +50,10 @@ object RuntimeAssets {
 
         dir.mkdirs()
         AppLog.i("Runtime", "распаковка proot runtime в ${dir.absolutePath}")
-        val assets = context.assets.list(ASSET_DIR).orEmpty()
-        if (assets.isEmpty()) error("В APK отсутствует $ASSET_DIR")
+        val assets = context.assets.list(assetDir()).orEmpty()
+        if (assets.isEmpty()) error("В APK отсутствует ${assetDir()}")
         assets.forEach { name ->
-            context.assets.open("$ASSET_DIR/$name").use { input ->
+            context.assets.open("${assetDir()}/$name").use { input ->
                 File(dir, name).outputStream().buffered().use { output ->
                     input.copyTo(output)
                 }

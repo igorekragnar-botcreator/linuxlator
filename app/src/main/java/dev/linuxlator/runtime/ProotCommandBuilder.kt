@@ -33,7 +33,13 @@ class ProotCommandBuilder(private val context: Context) {
             "LD_LIBRARY_PATH" to runtime.absolutePath,
             "TERM" to "xterm-256color",
             "LANG" to "C.UTF-8",
-            "LC_ALL" to "C.UTF-8"
+            "LC_ALL" to "C.UTF-8",
+            // Android sets TMPDIR to its own cache dir, which does not exist
+            // inside the guest. Debian maintainer scripts (dictionaries-common)
+            // then fail with "Cannot make temporary directory".
+            "TMPDIR" to "/tmp",
+            "TMP" to "/tmp",
+            "TEMP" to "/tmp"
         )
         if (provisioning) {
             common["HOME"] = "/root"

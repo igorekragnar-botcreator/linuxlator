@@ -1,6 +1,7 @@
 package dev.linuxlator.vnc
 
 import android.graphics.Bitmap
+import android.os.Looper
 import dev.linuxlator.core.AppLog
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -10,14 +11,17 @@ import java.io.EOFException
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.Executors
 
 /**
  * Minimal RFB 3.8 client: no auth (x11vnc -nopw), Raw and CopyRect
  * encodings, DesktopSize pseudo-encoding, 32bpp ARGB output.
  *
- * The client is intentionally single-threaded. [run] blocks until the socket
- * is closed or the server disconnects. All mutating calls ([sendPointer],
- * [sendKey], [sendText]) are synchronized on the output stream.
+ * [run] blocks until the socket is closed or the server disconnects. All
+ * mutating calls ([sendPointer], [sendKey], [sendText]) are serialized on the
+ * output stream. Calls made from the Android main thread are queued to a
+ * dedicated writer thread, because a socket write on the main thread throws
+ * [android.os.NetworkOnMainThreadException].
  */
 class VncClient(
     private val host: String = "127.0.0.1",
@@ -54,6 +58,15 @@ class VncClient(
     private var pixels: IntArray = IntArray(0)
     private var outputLock = Any()
 
+    /**
+     * Touch and keyboard events arrive on the Android main thread, where a
+     * socket write throws NetworkOnMainThreadException. All writes from the
+     * main thread go through this single writer to keep RFB message order.
+     */
+    private val writer = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "linuxlator-vnc-writer").apply { isDaemon = true }
+    }
+
     fun run() {
         running = true
         listener.onConnecting()
@@ -75,6 +88,7 @@ class VncClient(
 
     fun close() {
         running = false
+        runCatching { writer.shutdownNow() }
         closeQuietly()
     }
 
@@ -344,15 +358,28 @@ class VncClient(
         }
     }
 
-    private inline fun write(block: (DataOutputStream) -> Unit) {
+    private fun write(block: (DataOutputStream) -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runCatching { writer.execute { writeNow(block) } }
+        } else {
+            writeNow(block)
+        }
+    }
+
+    private fun writeNow(block: (DataOutputStream) -> Unit) {
         val out = output ?: return
         synchronized(outputLock) {
-            block(out)
-            out.flush()
+            runCatching {
+                block(out)
+                out.flush()
+            }.onFailure {
+                if (running) AppLog.w("VNC", "ошибка записи: ${it.message}")
+            }
         }
     }
 
     private fun closeQuietly() {
+        runCatching { writer.shutdownNow() }
         runCatching { socket?.close() }
         socket = null
         input = null

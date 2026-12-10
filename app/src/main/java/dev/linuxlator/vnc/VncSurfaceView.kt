@@ -73,6 +73,9 @@ class VncSurfaceView @JvmOverloads constructor(
     private var scrollAnchor = 0f
     private var scrolling = false
 
+    /** Last string the IME reported through setComposingText. */
+    private var composingText = ""
+
     private val longPress = Runnable {
         val bmp = client?.bitmap ?: return@Runnable
         longPressFired = true
@@ -105,6 +108,7 @@ class VncSurfaceView @JvmOverloads constructor(
     fun stop() {
         active = false
         scrolling = false
+        composingText = ""
         handler.removeCallbacks(longPress)
         client?.close()
         client = null
@@ -249,6 +253,10 @@ class VncSurfaceView @JvmOverloads constructor(
         val bitmap = client?.bitmap ?: return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // Hardware keys (Enter, Esc, arrows) are delivered to the
+                // focused view. Without this, focus stays on a toolbar button
+                // and Enter activates it instead of reaching the guest.
+                requestFocus()
                 downX = event.x
                 downY = event.y
                 lastX = event.x
@@ -406,14 +414,25 @@ class VncSurfaceView @JvmOverloads constructor(
         outAttrs.imeOptions = EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_FULLSCREEN
         return object : BaseInputConnection(this, false) {
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-                if (text != null) sendText(text.toString())
+                updateComposing(text?.toString().orEmpty())
+                composingText = ""
                 return true
             }
 
-            override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean =
-                true
+            override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                // Gboard composes word by word and only calls commitText on
+                // space/enter. For a terminal we must forward every change.
+                updateComposing(text?.toString().orEmpty())
+                return true
+            }
+
+            override fun finishComposingText(): Boolean {
+                composingText = ""
+                return true
+            }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                composingText = ""
                 repeat(beforeLength.coerceAtLeast(0)) {
                     pressWithModifiers(VncKeysyms.BACKSPACE)
                 }
@@ -432,6 +451,22 @@ class VncSurfaceView @JvmOverloads constructor(
                 return true
             }
         }
+    }
+
+    /**
+     * Turns the IME's current composing string into the minimal backwards
+     * deletions and insertions to keep the guest in sync with what the user
+     * sees on the soft keyboard.
+     */
+    private fun updateComposing(next: String) {
+        var common = 0
+        val max = minOf(composingText.length, next.length)
+        while (common < max && composingText[common] == next[common]) common++
+        repeat(composingText.length - common) {
+            pressWithModifiers(VncKeysyms.BACKSPACE)
+        }
+        if (next.length > common) sendText(next.substring(common))
+        composingText = next
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
